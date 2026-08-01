@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply scroll-smooth;
+  }
+  body {
+    @apply bg-brand-white text-neutral-900 antialiased;
+  }
+  ::selection {
+    @apply bg-brand-red/20 text-clinical-900;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-clinical-500 ring-offset-2 ring-offset-brand-white;
+  }
+}

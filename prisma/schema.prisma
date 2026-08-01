@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum RolUsuario {
+  ADMIN
+  EMPRESA
+}
+
+enum EstadoEmpresa {
+  ACTIVA
+  PENDIENTE
+  EN_SEGUIMIENTO
+  INACTIVA
+}
+
+enum EstadoFormulario {
+  BORRADOR
+  ENVIADO
+}
+
+model Usuario {
+  id                 BigInt     @id @default(autoincrement())
+  nombre             String     @db.VarChar(100)
+  apellido           String?    @db.VarChar(100)
+  correo             String     @unique @db.VarChar(255)
+  passwordHash       String?    @map("password_hash")
+  telefono           String?    @db.VarChar(20)
+  estado             Boolean    @default(true)
+  rol                RolUsuario @default(ADMIN)
+  empresaId          String?
+  empresa            Empresa?   @relation(fields: [empresaId], references: [id])
+  fechaCreacion      DateTime   @default(now()) @map("fecha_creacion")
+  fechaActualizacion DateTime?  @map("fecha_actualizacion")
+
+  @@map("usuarios")
+}
+
+model Empresa {
+  id          String               @id @default(uuid())
+  nombre      String
+  nit         String               @unique
+  sector      String?
+  estado      EstadoEmpresa        @default(ACTIVA)
+  usuarios    Usuario[]
+  formularios Formulario[]
+  resultados  ResultadoHistorico[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+}
+
+// Un Formulario = una empresa + un período (mes). Columnas tipadas para los
+// 21 inputs del modelo de scoring (ver src/app/backend/modules/formularios/README.md
+// y la memoria "salud-empresarial-scoring-model" — no agregar/quitar campos
+// sin que venga del cliente).
+model Formulario {
+  id        String           @id @default(uuid())
+  empresaId String
+  empresa   Empresa          @relation(fields: [empresaId], references: [id])
+  periodo   DateTime         @db.Date
+  estado    EstadoFormulario @default(BORRADOR)
+
+  // Capa 1 — obligatorios para pasar a ENVIADO
+  revenueActual              Float?
+  revenueMesAnterior         Float?
+  revenueHace2Meses          Float?
+  revenueHace3Meses          Float?
+  revenueHace4Meses          Float?
+  revenueMismoMesAnoAnterior Float? @default(0)
+  pctRevenueRecurrente       Float?
+  costosTotales              Float?
+  gastoMarketing             Float?
+  clientesActivos            Int?
+  clientesNuevos             Int?
+  clientesPerdidos           Int?
+  numeroVentas               Int?
+  cashOnHand                 Float?
+
+  // Capa 2 — recomendados, no bloquean el envío
+  carteraPendiente              Float?
+  nominaTotal                   Float?
+  numeroEmpleados               Int?
+  cuotaMensualDeuda             Float?
+  revenueTop3ClientesPct        Float?
+  revenueComprometidoProximoMes Float?
+
+  // Capa 3 — opcionales
+  prospectosActivos Int?
+  clientesRecompra  Int?
+  revenueUpselling  Float?
+  npsPromotoresPct  Float?
+  npsDetractoresPct Float?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  enviadoEn DateTime?
+
+  @@unique([empresaId, periodo])
+}
+
+// La fórmula real de cada indicador la define el cliente; este modelo solo
+// guarda la configuración/metadata, no el motor de cálculo.
+model ConfiguracionIndicador {
+  id        String   @id @default(uuid())
+  clave     String   @unique
+  nombre    String
+  formula   String?
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ResultadoHistorico {
+  id              String   @id @default(uuid())
+  empresaId       String
+  empresa         Empresa  @relation(fields: [empresaId], references: [id])
+  scoreGeneral    Float?
+  indicadores     Json
+  recomendaciones Json?
+  generadoEn      DateTime @default(now())
+}
